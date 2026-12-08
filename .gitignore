@@ -1,0 +1,10 @@
+# Compiled Java / Eclipse output
+bin/
+*.class
+
+# Generated reports
+reports/
+
+# OS / IDE temp files
+.DS_Store
+Thumbs.db
