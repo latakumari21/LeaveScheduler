@@ -1,5 +1,7 @@
 package com.leavescheduler.cli;
 
+import com.leavescheduler.dao.DatabaseConfig;
+import com.leavescheduler.dao.LeaveSchedulerDao;
 import com.leavescheduler.data.SeedData;
 import com.leavescheduler.model.LeaveApplication;
 import com.leavescheduler.model.LeaveType;
@@ -9,9 +11,11 @@ import com.leavescheduler.service.LeaveService;
 import com.leavescheduler.service.NotificationService;
 import com.leavescheduler.service.ReportService;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 /**
@@ -27,8 +31,39 @@ public class LeaveSchedulerApp {
 
     public static void main(String[] args) {
         LeaveSchedulerApp app = new LeaveSchedulerApp();
-        SeedData.initialize(app.holidayService, app.leaveService);
+        app.initializeStorage();
         app.start();
+    }
+
+    private void initializeStorage() {
+        DatabaseConfig dbConfig = new DatabaseConfig();
+        if (dbConfig.testConnection()) {
+            LeaveSchedulerDao dao = new LeaveSchedulerDao(dbConfig);
+            try {
+                dao.ensureTablesExist();
+                holidayService.setDao(dao);
+                notificationService.setDao(dao);
+                leaveService.setDao(dao);
+
+                Map<String, User> users = dao.loadUsers();
+                if (users.isEmpty()) {
+                    SeedData.initialize(holidayService, leaveService);
+                    System.out.println("[DB-INFO] Connected to MySQL and seeded initial LeaveScheduler data.");
+                } else {
+                    holidayService.loadExisting(dao.loadHolidays());
+                    leaveService.loadExisting(users, dao.loadApplications());
+                    notificationService.loadExisting(dao.loadNotifications());
+                    System.out.println("[DB-INFO] Connected to MySQL. Loaded " + users.size() + " user(s).");
+                }
+                return;
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] MySQL error (" + e.getMessage() + "). Falling back to in-memory mode.");
+                holidayService.setDao(null);
+                notificationService.setDao(null);
+                leaveService.setDao(null);
+            }
+        }
+        SeedData.initialize(holidayService, leaveService);
     }
 
     private void start() {
@@ -306,7 +341,7 @@ public class LeaveSchedulerApp {
         System.out.print("Enter new password (min 4 chars): ");
         String next = SCANNER.nextLine().trim();
         try {
-            user.setPassword(next);
+            leaveService.changePassword(user, next);
             System.out.println("Password changed successfully.");
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());

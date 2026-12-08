@@ -15,8 +15,15 @@ Intranet-based Leave Scheduler supporting both **Corporate** (`Engineer → Mana
 1. Open **Eclipse IDE**.
 2. Go to **File → Import... → General → Existing Projects into Workspace**.
 3. Browse to `C:\Users\latak\OneDrive\Desktop\LeaveScheduler` and click **Finish**.
-4. Expand `src/com/leavescheduler/cli/LeaveSchedulerApp.java`.
-5. Right-click `LeaveSchedulerApp.java` → **Run As → Java Application**.
+4. **Add MySQL JDBC Driver JAR:**
+   - Right-click `LeaveScheduler` → **Build Path → Configure Build Path... → Libraries → Classpath → Add External JARs...**
+   - Select your `mysql-connector-j-<version>.jar` and click **Apply and Close**.
+5. **Configure MySQL (`db.properties` & `sql/schema.sql`):**
+   - Run `sql/schema.sql` in MySQL Workbench or MySQL CLI to create the `leavescheduler` database and tables.
+   - Open `db.properties` in the project root and set `db.user` and `db.password` to your MySQL credentials.
+   - *(If MySQL is stopped or unconfigured, the app automatically falls back to in-memory mode.)*
+6. Expand `src/com/leavescheduler/cli/LeaveSchedulerApp.java`.
+7. Right-click `LeaveSchedulerApp.java` → **Run As → Java Application**.
 
 ## Demo Accounts (Password: `pass123`)
 - **Engineer:** `engineer@org.com` (Superior: `manager@org.com`)

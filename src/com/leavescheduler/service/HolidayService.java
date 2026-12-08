@@ -1,6 +1,8 @@
 package com.leavescheduler.service;
 
+import com.leavescheduler.dao.LeaveSchedulerDao;
 import com.leavescheduler.model.Holiday;
+import java.sql.SQLException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,11 +18,35 @@ import java.util.Set;
 public class HolidayService {
     private final List<Holiday> holidays = new ArrayList<>();
     private final Set<LocalDate> holidayDates = new HashSet<>();
+    private LeaveSchedulerDao dao;
+
+    public void setDao(LeaveSchedulerDao dao) {
+        this.dao = dao;
+    }
+
+    public void loadExisting(List<Holiday> existing) {
+        holidays.clear();
+        holidayDates.clear();
+        for (Holiday h : existing) {
+            if (holidayDates.add(h.getDate())) {
+                holidays.add(h);
+            }
+        }
+        holidays.sort(Comparator.comparing(Holiday::getDate));
+    }
 
     public void addHoliday(LocalDate date, String name, String category) {
         if (holidayDates.add(date)) {
-            holidays.add(new Holiday(date, name, category));
+            Holiday holiday = new Holiday(date, name, category);
+            holidays.add(holiday);
             holidays.sort(Comparator.comparing(Holiday::getDate));
+            if (dao != null) {
+                try {
+                    dao.insertHoliday(holiday);
+                } catch (SQLException e) {
+                    System.out.println("[DB-WARN] Could not save holiday: " + e.getMessage());
+                }
+            }
         }
     }
 

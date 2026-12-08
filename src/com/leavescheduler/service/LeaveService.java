@@ -1,9 +1,11 @@
 package com.leavescheduler.service;
 
+import com.leavescheduler.dao.LeaveSchedulerDao;
 import com.leavescheduler.model.LeaveApplication;
 import com.leavescheduler.model.LeaveStatus;
 import com.leavescheduler.model.LeaveType;
 import com.leavescheduler.model.User;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -25,14 +27,53 @@ public class LeaveService {
     private final AtomicInteger appCounter = new AtomicInteger(1001);
     private final HolidayService holidayService;
     private final NotificationService notificationService;
+    private LeaveSchedulerDao dao;
 
     public LeaveService(HolidayService holidayService, NotificationService notificationService) {
         this.holidayService = holidayService;
         this.notificationService = notificationService;
     }
 
+    public void setDao(LeaveSchedulerDao dao) {
+        this.dao = dao;
+    }
+
+    public void loadExisting(Map<String, User> users, List<LeaveApplication> apps) {
+        usersByEmail.clear();
+        usersByEmail.putAll(users);
+        applications.clear();
+        applications.addAll(apps);
+        int maxNum = 1000;
+        for (LeaveApplication app : apps) {
+            if (app.getApplicationId().startsWith("LV-")) {
+                try {
+                    maxNum = Math.max(maxNum, Integer.parseInt(app.getApplicationId().substring(3)));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        appCounter.set(maxNum + 1);
+    }
+
     public void registerUser(User user) {
         usersByEmail.put(user.getEmail(), user);
+        if (dao != null) {
+            try {
+                dao.insertUserWithBalances(user);
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] Could not save user: " + e.getMessage());
+            }
+        }
+    }
+
+    public void changePassword(User user, String newPassword) {
+        user.setPassword(newPassword);
+        if (dao != null) {
+            try {
+                dao.updatePassword(user.getEmail(), newPassword.trim());
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] Could not update password in DB: " + e.getMessage());
+            }
+        }
     }
 
     public User authenticate(String email, String password) {
@@ -132,6 +173,7 @@ public class LeaveService {
                 contactAddress,
                 LocalDateTime.now());
         applications.add(app);
+        persistNewApplication(app);
 
         String subject = "Leave Application Submitted [" + appId + "]";
         String details = String.format(
@@ -154,6 +196,7 @@ public class LeaveService {
                             + app.getStatus().getLabel());
         }
         app.updateStatus(LeaveStatus.WITHDRAWN, "Withdrawn by applicant", LocalDateTime.now());
+        persistStatusUpdate(app);
 
         String subject = "Leave Application Withdrawn [" + app.getApplicationId() + "]";
         String details = String.format(
@@ -174,6 +217,8 @@ public class LeaveService {
         }
         applicant.creditLeave(app.getLeaveType(), app.getWorkingDays());
         app.updateStatus(LeaveStatus.CANCELLED, "Cancelled by applicant; balance restored", LocalDateTime.now());
+        persistBalances(applicant);
+        persistStatusUpdate(app);
 
         String subject = "Approved Leave Cancelled [" + app.getApplicationId() + "]";
         String details = String.format(
@@ -200,9 +245,11 @@ public class LeaveService {
         if (approve) {
             applicant.deductLeave(app.getLeaveType(), app.getWorkingDays());
             app.updateStatus(LeaveStatus.APPROVED, comment, LocalDateTime.now());
+            persistBalances(applicant);
         } else {
             app.updateStatus(LeaveStatus.REJECTED, comment, LocalDateTime.now());
         }
+        persistStatusUpdate(app);
 
         String actionWord = approve ? "Approved" : "Rejected";
         String subject = "Leave Application " + actionWord + " [" + app.getApplicationId() + "]";
@@ -231,6 +278,8 @@ public class LeaveService {
                             LeaveStatus.AUTO_APPROVED,
                             "Auto-approved after " + AUTO_APPROVE_PENDING_HOURS + "h SLA",
                             LocalDateTime.now());
+                    persistBalances(applicant);
+                    persistStatusUpdate(app);
                     count++;
                     notificationService.notifyApplicantAndSuperior(
                             applicant.getEmail(),
@@ -258,6 +307,7 @@ public class LeaveService {
                         .append(" (Bal: ").append(user.getBalance(type)).append("); ");
             }
             creditedUsers++;
+            persistBalances(user);
             notificationService.sendEmail(
                     user.getEmail(),
                     "Periodic Leave Credited (" + periodLabel + ")",
@@ -280,5 +330,36 @@ public class LeaveService {
 
     public void addHistoricalApplication(LeaveApplication historical) {
         applications.add(historical);
+        persistNewApplication(historical);
+    }
+
+    private void persistNewApplication(LeaveApplication app) {
+        if (dao != null) {
+            try {
+                dao.insertApplication(app);
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] Could not save application: " + e.getMessage());
+            }
+        }
+    }
+
+    private void persistStatusUpdate(LeaveApplication app) {
+        if (dao != null) {
+            try {
+                dao.updateApplicationStatus(app);
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] Could not update application: " + e.getMessage());
+            }
+        }
+    }
+
+    private void persistBalances(User user) {
+        if (dao != null) {
+            try {
+                dao.updateUserBalances(user);
+            } catch (SQLException e) {
+                System.out.println("[DB-WARN] Could not update balances: " + e.getMessage());
+            }
+        }
     }
 }
