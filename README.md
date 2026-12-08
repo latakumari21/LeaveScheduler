@@ -19,9 +19,9 @@ Intranet-based Leave Scheduler supporting both **Corporate** (`Engineer → Mana
    - Right-click `LeaveScheduler` → **Build Path → Configure Build Path... → Libraries → Classpath → Add External JARs...**
    - Select your `mysql-connector-j-<version>.jar` and click **Apply and Close**.
 5. **Configure MySQL (`db.properties` & `sql/schema.sql`):**
-   - Run `sql/schema.sql` in MySQL Workbench or MySQL CLI to create the `leavescheduler` database and tables.
+   - Run `sql/schema.sql` in MySQL Workbench or MySQL CLI to create the `leavescheduler` database, tables, and initial `INSERT` data (users, balances, 2026 holidays, sample applications).
    - Open `db.properties` in the project root and set `db.user` and `db.password` to your MySQL credentials.
-   - *(If MySQL is stopped or unconfigured, the app automatically falls back to in-memory mode.)*
+   - You can also register additional users directly from the **Register New User** option on the login screen.
 6. Expand `src/com/leavescheduler/cli/LeaveSchedulerApp.java`.
 7. Right-click `LeaveSchedulerApp.java` → **Run As → Java Application**.
 

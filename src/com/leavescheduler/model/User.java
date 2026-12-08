@@ -57,6 +57,10 @@ public class User {
         return password.equals(candidate);
     }
 
+    public String getPassword() {
+        return password;
+    }
+
     public void setPassword(String newPassword) {
         if (newPassword == null || newPassword.trim().length() < 4) {
             throw new IllegalArgumentException("Password must be at least 4 characters.");

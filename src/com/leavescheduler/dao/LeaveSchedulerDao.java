@@ -133,7 +133,7 @@ public class LeaveSchedulerDao {
                 ps.setString(1, user.getUserId());
                 ps.setString(2, user.getName());
                 ps.setString(3, user.getEmail());
-                ps.setString(4, extractPasswordUnsafe(user));
+                ps.setString(4, user.getPassword());
                 ps.setString(5, user.getDepartment());
                 ps.setString(6, user.getRole().name());
                 ps.setString(7, user.getSuperiorEmail());
@@ -150,11 +150,6 @@ public class LeaveSchedulerDao {
                 ps.executeBatch();
             }
         }
-    }
-
-    private String extractPasswordUnsafe(User user) {
-        // Seeded demo users use pass123; custom passwords are saved via updatePassword
-        return user.verifyPassword("pass123") ? "pass123" : "pass123";
     }
 
     public void updatePassword(String email, String newPassword) throws SQLException {

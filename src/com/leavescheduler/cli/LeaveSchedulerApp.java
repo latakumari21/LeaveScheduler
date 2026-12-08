@@ -2,9 +2,9 @@ package com.leavescheduler.cli;
 
 import com.leavescheduler.dao.DatabaseConfig;
 import com.leavescheduler.dao.LeaveSchedulerDao;
-import com.leavescheduler.data.SeedData;
 import com.leavescheduler.model.LeaveApplication;
 import com.leavescheduler.model.LeaveType;
+import com.leavescheduler.model.Role;
 import com.leavescheduler.model.User;
 import com.leavescheduler.service.HolidayService;
 import com.leavescheduler.service.LeaveService;
@@ -46,36 +46,35 @@ public class LeaveSchedulerApp {
                 leaveService.setDao(dao);
 
                 Map<String, User> users = dao.loadUsers();
+                holidayService.loadExisting(dao.loadHolidays());
+                leaveService.loadExisting(users, dao.loadApplications());
+                notificationService.loadExisting(dao.loadNotifications());
+
                 if (users.isEmpty()) {
-                    SeedData.initialize(holidayService, leaveService);
-                    System.out.println("[DB-INFO] Connected to MySQL and seeded initial LeaveScheduler data.");
+                    System.out.println("[DB-INFO] Connected to MySQL, but 'users' table is empty.");
+                    System.out.println("          Run sql/schema.sql in MySQL or use 'Register New User' below.");
                 } else {
-                    holidayService.loadExisting(dao.loadHolidays());
-                    leaveService.loadExisting(users, dao.loadApplications());
-                    notificationService.loadExisting(dao.loadNotifications());
                     System.out.println("[DB-INFO] Connected to MySQL. Loaded " + users.size() + " user(s).");
                 }
-                return;
             } catch (SQLException e) {
-                System.out.println("[DB-WARN] MySQL error (" + e.getMessage() + "). Falling back to in-memory mode.");
+                System.out.println("[DB-WARN] MySQL error (" + e.getMessage() + "). Running in in-memory mode.");
                 holidayService.setDao(null);
                 notificationService.setDao(null);
                 leaveService.setDao(null);
             }
         }
-        SeedData.initialize(holidayService, leaveService);
     }
 
     private void start() {
         System.out.println("==========================================================");
         System.out.println("       INTRANET LEAVE SCHEDULER (COMMAND LINE EDITION)    ");
         System.out.println("==========================================================");
-        printDemoAccounts();
 
         while (true) {
-            System.out.println("\n--- FIRST PAGE: LOGIN / PUBLIC CALENDAR ---");
+            System.out.println("\n--- FIRST PAGE: LOGIN / REGISTER / PUBLIC CALENDAR ---");
             System.out.println("1. Login to Leave Scheduler");
-            System.out.println("2. View Public Holiday Calendar");
+            System.out.println("2. Register New User");
+            System.out.println("3. View Public Holiday Calendar");
             System.out.println("0. Exit Application");
             System.out.print("Select option: ");
 
@@ -83,8 +82,10 @@ public class LeaveSchedulerApp {
             if ("0".equals(choice)) {
                 System.out.println("Goodbye!");
                 return;
-            } else if ("2".equals(choice)) {
+            } else if ("3".equals(choice)) {
                 holidayService.printHolidayCalendar();
+            } else if ("2".equals(choice)) {
+                handleRegisterUser();
             } else if ("1".equals(choice)) {
                 User currentUser = handleLogin();
                 if (currentUser != null) {
@@ -96,15 +97,57 @@ public class LeaveSchedulerApp {
         }
     }
 
-    private void printDemoAccounts() {
-        System.out.println("Pre-seeded Demo Accounts (Password for all: pass123):");
-        System.out.println("  [Org]     engineer@org.com       (Engineer -> manager@org.com)");
-        System.out.println("  [Org]     manager@org.com        (Manager  -> bm@org.com)");
-        System.out.println("  [Org]     bm@org.com             (Business Manager -> md@org.com)");
-        System.out.println("  [Org]     md@org.com             (Managing Director)");
-        System.out.println("  [College] lecturer@college.edu   (Lecturer -> hod@college.edu)");
-        System.out.println("  [College] hod@college.edu        (HOD -> principal@college.edu)");
-        System.out.println("  [College] principal@college.edu  (Principal)");
+    private void handleRegisterUser() {
+        try {
+            System.out.println("\n--- Register New User ---");
+            System.out.print("Employee / Faculty ID (e.g., EMP05): ");
+            String userId = SCANNER.nextLine().trim();
+            System.out.print("Full Name: ");
+            String name = SCANNER.nextLine().trim();
+            System.out.print("Email ID: ");
+            String email = SCANNER.nextLine().trim().toLowerCase();
+            if (email.isEmpty() || leaveService.findUser(email) != null) {
+                System.out.println("Registration failed: Email is empty or already exists.");
+                return;
+            }
+            System.out.print("Password (min 4 chars): ");
+            String password = SCANNER.nextLine().trim();
+            if (password.length() < 4) {
+                System.out.println("Registration failed: Password must be at least 4 characters.");
+                return;
+            }
+            System.out.print("Department: ");
+            String department = SCANNER.nextLine().trim();
+
+            Role[] roles = Role.values();
+            System.out.println("Select Role:");
+            for (int i = 0; i < roles.length; i++) {
+                System.out.printf("  %d) %s%n", i + 1, roles[i].getDisplayName());
+            }
+            System.out.print("Role number (1-" + roles.length + "): ");
+            int roleIdx = Integer.parseInt(SCANNER.nextLine().trim()) - 1;
+            if (roleIdx < 0 || roleIdx >= roles.length) {
+                System.out.println("Registration failed: Invalid role number.");
+                return;
+            }
+
+            System.out.print("Superior Email ID (leave blank if top-level): ");
+            String superiorEmail = SCANNER.nextLine().trim();
+            System.out.print("Join Date (YYYY-MM-DD, blank for today): ");
+            String joinInput = SCANNER.nextLine().trim();
+            LocalDate joinDate = joinInput.isEmpty() ? LocalDate.now() : LocalDate.parse(joinInput);
+
+            User newUser = new User(
+                    userId, name, email, password, department, roles[roleIdx], superiorEmail, joinDate);
+            leaveService.registerUser(newUser);
+            System.out.println("User registered successfully! You can now log in with " + email);
+        } catch (DateTimeParseException e) {
+            System.out.println("Registration failed: Invalid date format (use YYYY-MM-DD).");
+        } catch (NumberFormatException e) {
+            System.out.println("Registration failed: Enter a valid role number.");
+        } catch (Exception e) {
+            System.out.println("Registration failed: " + e.getMessage());
+        }
     }
 
     private User handleLogin() {
